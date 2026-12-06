@@ -326,6 +326,10 @@
   .ols-root--panel .ols-back {
     display: none;
   }
+
+  .ols-root--panel .ols-detail-header {
+    flex-wrap: nowrap;
+  }
 }
 
 .ols-column {
@@ -521,6 +525,20 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.ols-root--panel .ols-detail-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.ols-root--panel .ols-detail-heading {
+  min-width: 140px;
+}
+
+.ols-root--panel .ols-detail-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
 }
 
 /* Quick syntax suggestions bar */

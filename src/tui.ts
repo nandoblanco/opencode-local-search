@@ -35,6 +35,7 @@ import {
   type SearchSort,
   SEARCH_SORT_LABELS,
 } from "./search.ts";
+import { copySessionValueInTui } from "./session-link.ts";
 
 function splitHighlightedText(
   text: string,
@@ -337,6 +338,18 @@ function createTuiRenderer() {
       }
     };
 
+    const copySelectedLink = () => {
+      const session = selectedMatch()?.session;
+      if (!session) return;
+      copySessionValueInTui(props.context, session.id, "link");
+    };
+
+    const copySelectedId = () => {
+      const session = selectedMatch()?.session;
+      if (!session) return;
+      copySessionValueInTui(props.context, session.id, "id");
+    };
+
     const openSelected = (explicitHit?: SearchSessionMatch["matches"][number]) => {
       const current = selectedMatch();
       if (!current) return;
@@ -433,6 +446,16 @@ function createTuiRenderer() {
         event.preventDefault();
         event.stopPropagation();
         void unarchiveSelected();
+        return;
+      }
+      if (event.ctrl && name === "y") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.shift) {
+          copySelectedId();
+        } else {
+          copySelectedLink();
+        }
         return;
       }
       if (event.ctrl && name === "g") {
@@ -1103,6 +1126,33 @@ function createTuiRenderer() {
                         return `${dir} · updated ${formatRelativeTime(m.session.timeUpdated)} · ${m.totalMatches} match${m.totalMatches === 1 ? "" : "es"}`;
                       }
                     ),
+                    el(
+                      "text",
+                      { wrapMode: "none", truncate: true, fg: () => theme().text.muted },
+                      () => `ID: ${selectedMatch()?.session.id ?? ""}`
+                    ),
+                    el(
+                      "box",
+                      {
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        columnGap: 1,
+                        rowGap: 0,
+                        alignItems: "center",
+                      },
+                      Pill({
+                        label: () => "Copy link",
+                        shortcut: "^y",
+                        active: () => false,
+                        onClick: copySelectedLink,
+                      }),
+                      Pill({
+                        label: () => "Copy ID",
+                        shortcut: "^shift+y",
+                        active: () => false,
+                        onClick: copySelectedId,
+                      })
+                    ),
                     createComponent(Show, {
                       get when() {
                         return (selectedMatch()?.session.tools.length ?? 0) > 0;
@@ -1540,6 +1590,24 @@ async function openFallbackSelectDialog(
     title: initialQuery ? `Session Search: "${initialQuery}"` : "Session Search",
     placeholder: "Filter matching sessions...",
     options,
+    actions: [
+      {
+        bind: "ctrl+y",
+        title: "Copy link",
+        selection: "required",
+        onTrigger: (value) => {
+          copySessionValueInTui(context, value, "link");
+        },
+      },
+      {
+        bind: "ctrl+shift+y",
+        title: "Copy ID",
+        selection: "required",
+        onTrigger: (value) => {
+          copySessionValueInTui(context, value, "id");
+        },
+      },
+    ],
   });
 
   if (selectedId) {

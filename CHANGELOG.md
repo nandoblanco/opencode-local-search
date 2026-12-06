@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 (2026-12-05)
+
+- Replaced the Desktop detail header's two icon-only copy controls with visible `Copy ID` and `Copy link` buttons at every width, retaining tooltips, clipboard feedback, and keyboard access.
+- Added a package-local `opencode://session/<id>` URI builder and OpenCode deep-link ID validator (`src/session-link.ts`, re-exported from `src/index.ts`) plus OSC 52 TUI clipboard helpers.
+- Added a `Copy session link` action beside `Copy session ID` in the OpenCode Desktop GUI (`src/gui.tsx`, `src/gui.css`, `dist/gui-experimental.cjs`) with clipboard success/error toasts, narrow-panel detail header wrapping, and preserved keyboard focus and activation on detail action buttons.
+- Added `Copy link` (`Ctrl+Y`) and `Copy ID` (`Ctrl+Shift+Y`) result actions and raw session ID display in the TUI `/search` preview and fallback selector (`src/tui.ts`), using `renderer.copyToClipboardOSC52` with a clear warning toast containing the value when the terminal host cannot support OSC 52.
+- Preserved archive state on copy and open across GUI and TUI (only explicit `Unarchive` changes archive state) and documented native exact-ID Command Palette lookup versus Local Search's content search, along with verified Desktop URI and multi-server resolution limits (`README.md`).
+- Added unit, TUI integration, and Playwright GUI regression tests (`test/session-link.test.ts`, `test/search-shortcut.mjs`, `test/search-surface.tsx`, and `npm run test:links`).
+
 ## 1.2.3 (2026-11-26)
 
 - Refreshed `assets/screenshot.png` (OpenCode Desktop split-pane `Search` panel) and added `assets/screenshot-tui.png` (OpenTUI `/search` modal), embedding both side by side with full-size links and a Playwright capture note in `README.md`, and adding `assets/screenshot-tui.png` to `package.json` `"files"`.

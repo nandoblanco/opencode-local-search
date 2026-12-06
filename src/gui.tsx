@@ -30,6 +30,9 @@ import type {
   SearchSort,
 } from "./search.ts"
 import { SEARCH_SORT_LABELS } from "./sort.ts"
+import { buildSessionLink } from "./session-link.ts"
+
+const debug = false
 
 const ROLE_ORDER: RoleFilter[] = ["all", "user", "assistant", "shell"]
 const DATE_ORDER: DatePreset[] = ["all", "today", "yesterday", "7d", "30d"]
@@ -453,12 +456,52 @@ function SearchSurface(props: {
 
   async function copySessionId(session: RpcSessionMatch | undefined) {
     if (!session) return
-    await props.ctx.system.copy(session.id)
-    props.ctx.toast.show({
-      variant: "success",
-      title: "Copied session ID",
-      description: session.id,
-    })
+    try {
+      await props.ctx.system.copy(session.id)
+      if (debug) console.log("copySessionId:", session.id)
+      props.ctx.toast.show({
+        variant: "success",
+        title: "Copied session ID",
+        description: session.id,
+      })
+    } catch (err) {
+      if (debug) console.error("copySessionId failed:", err)
+      props.ctx.toast.show({
+        variant: "error",
+        title: "Unable to copy session ID",
+        description: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  async function copySessionLink(session: RpcSessionMatch | undefined) {
+    if (!session) return
+    const link = buildSessionLink(session.id)
+    if (!link) {
+      if (debug) console.warn("copySessionLink invalid session ID:", session.id)
+      props.ctx.toast.show({
+        variant: "error",
+        title: "Unable to copy session link",
+        description: `Invalid session ID: ${session.id}`,
+      })
+      return
+    }
+    try {
+      await props.ctx.system.copy(link)
+      if (debug) console.log("copySessionLink:", link)
+      props.ctx.toast.show({
+        variant: "success",
+        title: "Copied session link",
+        description: link,
+      })
+    } catch (err) {
+      if (debug) console.error("copySessionLink failed:", err)
+      props.ctx.toast.show({
+        variant: "error",
+        title: "Unable to copy session link",
+        description: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
 
   async function unarchiveSession(session: RpcSessionMatch) {
@@ -524,12 +567,6 @@ function SearchSurface(props: {
       return
     }
 
-    if (e.key === "Tab") {
-      e.preventDefault()
-      setActivePane((prev) => (prev === "sessions" ? "matches" : "sessions"))
-      return
-    }
-
     const total = results().length
     const matchCount = selectedSession()?.matches.length ?? 0
 
@@ -576,6 +613,10 @@ function SearchSurface(props: {
     }
 
     if (e.key === "Enter" && !e.shiftKey) {
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('button:not(.ols-row), summary, [role="menuitem"], a')) {
+        return
+      }
       e.preventDefault()
       openSession(selectedSession())
     }
@@ -766,6 +807,7 @@ function SearchSurface(props: {
               activePane() === "sessions" ? "ols-column--active" : ""
             }`}
             onClick={() => setActivePane("sessions")}
+            onFocusIn={() => setActivePane("sessions")}
           >
             <div class="ols-list-scroll">
               <Show
@@ -866,6 +908,7 @@ function SearchSurface(props: {
               activePane() === "matches" ? "ols-column--active" : ""
             }`}
             onClick={() => setActivePane("matches")}
+            onFocusIn={() => setActivePane("matches")}
           >
             <Show
               when={selectedSession()}
@@ -905,13 +948,22 @@ function SearchSurface(props: {
                         <ui.Button size="small" busy={restoring()} onClick={() => void unarchiveSession(session())}>Unarchive</ui.Button>
                       </Show>
                       <ui.Tooltip value="Copy session ID">
-                        <ui.IconButton
-                          icon="copy"
-                          label="Copy session ID"
+                        <ui.Button
                           variant="ghost"
                           size="small"
                           onClick={() => void copySessionId(session())}
-                        />
+                        >
+                          Copy ID
+                        </ui.Button>
+                      </ui.Tooltip>
+                      <ui.Tooltip value="Copy session link">
+                        <ui.Button
+                          variant="ghost"
+                          size="small"
+                          onClick={() => void copySessionLink(session())}
+                        >
+                          Copy link
+                        </ui.Button>
                       </ui.Tooltip>
                       <ui.Button
                         variant="contrast"

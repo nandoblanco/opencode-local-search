@@ -45,6 +45,7 @@ This project started as a small local CLI script wired to a custom `/search` com
 | Typo-tolerant fuzzy & regex search | Supports `"exact phrase"`, `/regex/i` (`re:`), explicit `~fuzzy` terms, and automatic bounded Levenshtein fallback when a multi-word query has a typo |
 | Auto-scroll to matched message | Pressing `Enter` (or clicking any snippet card in the preview pane) opens the session and automatically scrolls the transcript to the exact matched message |
 | OpenCode Desktop search | Persistent `Search` side panel backed by `SearchRpc.query`, with a fallback dialog when no session is active, centered loading spinner, scope/query/sort controls, snippets, and session navigation |
+| Session links & raw ID copy | Copy canonical `opencode://session/<id>` links and raw session IDs from Desktop GUI (`Copy link` / `Copy ID`) and TUI (`^y` / `^shift+y` via OSC 52) without unarchiving archived sessions |
 
 ## Installation
 
@@ -119,6 +120,16 @@ Run `/search [query]` or press `Ctrl+Shift+F` (`Cmd+Shift+F` on macOS) to open a
 
 Desktop requests use a 16 ms debounce, a centered loading spinner overlay, and a sequence counter to discard stale responses. They call `SearchRpc.query` on the server, which loads and caches the SQLite session index on demand and returns up to 60 session results with message snippets, token/context metadata, and file/tool details. The TUI continues to query SQLite locally. Exact-message scrolling in the TUI uses the render-tree traversal described below; Desktop uses its own session navigation path.
 
+### Session Deep Links vs. Native Palette Lookup
+
+OpenCode 2.4.4+ supports pasting an exact session ID (`ses_...` or `@session:ses_...`) into the built-in Command Palette in Desktop or TUI to jump straight to that session, and supports opening `opencode://session/<id>` deep links in OpenCode Desktop. `opencode-local-search` complements native exact-ID lookup with full-text, regex, typo-tolerant fuzzy, role, date, tool, and file-path search across message bodies and matched-message navigation.
+
+- **Desktop GUI**: Use `Copy link` (`opencode://session/<id>`) or `Copy ID` (raw ID) in the result detail header. Both buttons show text labels at every width. Opening or copying an archived session preserves its archive state; only the explicit `Unarchive` action restores it.
+- **CLI/TUI**: The `/search` match preview displays the raw session ID and offers `Copy link` (`Ctrl+Y`) and `Copy ID` (`Ctrl+Shift+Y`) via OpenTUI's OSC 52 clipboard API (`renderer.copyToClipboardOSC52`). If the terminal host does not support OSC 52, the TUI shows a warning toast containing the link or ID instead of failing silently.
+- **URI and multi-server limitations**:
+  - `opencode://session/<id>` is handled by OpenCode Desktop via the OS protocol handler, not directly by the CLI/TUI. In the CLI/TUI, copy the raw session ID and paste it into the Command Palette, or start with `opencode --session <id>`.
+  - `opencode://session/<id>` contains no server identifier (only valid OpenCode session IDs matching `/^ses[A-Za-z0-9._-]+$/`, up to 256 characters, with no `..`). When opened in Desktop, OpenCode probes its built-in server first and then other connected listed servers in order (15 second timeout), opening the first server that owns the session and resolving subagents under their root session tab. Sessions on disconnected or unlisted servers cannot be opened by deep link alone.
+
 ## TUI Query Syntax (`/search`)
 
 Type filters inline in the search bar or toggle them with keyboard shortcuts and clickable filter pills.
@@ -151,6 +162,9 @@ Type filters inline in the search bar or toggle them with keyboard shortcuts and
 | `Ctrl+R` | Cycle search mode pill (`smart` -> `fuzzy` -> `regex`) |
 | `Ctrl+O` | Cycle session sort order (`updated` -> `relevance` -> `newest` -> `oldest` -> `title` -> `context` -> `tokens`) |
 | `Ctrl+L` | Force refresh the SQLite session index |
+| `Ctrl+Y` | Copy `opencode://session/<id>` Desktop link for the selected session (via OSC 52) |
+| `Ctrl+Shift+Y` | Copy raw session ID for the selected session (for TUI Command Palette lookup) |
+| `Ctrl+Shift+A` | Explicitly unarchive the selected archived session |
 | `Esc` | Close popup |
 
 ## How It Works (Architecture & Internals)
