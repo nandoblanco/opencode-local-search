@@ -538,6 +538,117 @@ export async function loadSessionIndex(force = false, customDbPath?: string): Pr
             }
           }
         }
+
+        if (tables.has("session_part")) {
+          const seenEntryIds = new Set<string>();
+          for (const s of sessionsMap.values()) {
+            for (const e of s.entries) seenEntryIds.add(e.id);
+          }
+
+          const partRows = db.all(
+            `SELECT p.message_id, p.session_id, p.ordinal, p.type, p.time_created, p.data
+             FROM session_part p
+             JOIN session_v2 s ON s.id = p.session_id
+             WHERE p.type IN ('text', 'tool')${idFilterSql.replace("session_id", "p.session_id")}
+             ORDER BY p.time_created DESC
+             LIMIT 30000`,
+            ...idParams
+          );
+
+          for (const row of partRows) {
+            const sessionId = String(row.session_id || "");
+            const session = sessionsMap.get(sessionId);
+            if (!session) continue;
+
+            const msgId = String(row.message_id || "");
+            const ord = Number(row.ordinal || 0);
+            const timeCreated = Number(row.time_created || session.timeUpdated);
+            let part: Record<string, unknown>;
+            try {
+              part = JSON.parse(String(row.data || ""));
+            } catch {
+              continue;
+            }
+
+            const filesSet = sessionFiles.get(sessionId)!;
+            const toolsSet = sessionTools.get(sessionId)!;
+            const pType = String(row.type || part.type || "");
+
+            if (pType === "text" && typeof part.text === "string") {
+              const text = capIndexedText(part.text.trim());
+              const entryId = ord === 0 ? msgId : `${msgId}:part:${ord}`;
+              if (text && !seenEntryIds.has(entryId)) {
+                seenEntryIds.add(entryId);
+                session.entries.push({
+                  id: entryId,
+                  messageId: msgId,
+                  role: "assistant",
+                  kind: "message",
+                  text,
+                  textLower: text.toLowerCase(),
+                  timeCreated,
+                });
+              }
+            } else if (pType === "tool") {
+              const toolName = String(part.name || part.tool || "tool");
+              toolsSet.add(toolName);
+              const state = (part.state as Record<string, unknown>) || {};
+
+              const localFiles = new Set<string>();
+              extractFilePathsFromInput(state.input, localFiles);
+              for (const fp of localFiles) {
+                filesSet.add(fp);
+                const fileEntryId = `${msgId}:file:${fp}:${ord}`;
+                if (!seenEntryIds.has(fileEntryId)) {
+                  seenEntryIds.add(fileEntryId);
+                  session.entries.push({
+                    id: fileEntryId,
+                    messageId: msgId,
+                    role: "assistant",
+                    kind: "filepath",
+                    text: `${toolName} -> ${fp}`,
+                    textLower: `${toolName} ${fp}`.toLowerCase(),
+                    toolName,
+                    filePath: fp,
+                    timeCreated,
+                  });
+                }
+              }
+
+              const inputSummary = stringifyToolInput(state.input);
+              const contentBlocks = Array.isArray(state.content)
+                ? (state.content as Array<Record<string, unknown>>)
+                    .filter((b) => b && b.type === "text" && typeof b.text === "string")
+                    .map((b) => String(b.text).trim())
+                    .filter(Boolean)
+                    .join("\n")
+                : "";
+              const outputStr =
+                typeof state.output === "string" && state.output.trim()
+                  ? state.output.trim()
+                  : contentBlocks;
+              const combinedTool = capIndexedText(
+                [inputSummary ? `[${toolName}] ${inputSummary}` : `[${toolName}]`, outputStr]
+                  .filter(Boolean)
+                  .join("\n")
+              );
+              const toolEntryId = `${msgId}:tool:${toolName}:${ord}`;
+              if (combinedTool && !seenEntryIds.has(toolEntryId)) {
+                seenEntryIds.add(toolEntryId);
+                session.entries.push({
+                  id: toolEntryId,
+                  messageId: msgId,
+                  role: "assistant",
+                  kind: "tool",
+                  text: combinedTool,
+                  textLower: combinedTool.toLowerCase(),
+                  toolName,
+                  timeCreated,
+                });
+              }
+            }
+          }
+        }
       }
     }
 
