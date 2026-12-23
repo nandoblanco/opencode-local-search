@@ -296,4 +296,102 @@ describe("loadSessionIndex (SQLite V2 schema)", () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  test("indexes assistant text, tool calls, tool output, and file paths from V2 session_part", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "opencode-local-search-v2-parts-"));
+    const dbPath = join(tempDir, "opencode.db");
+    try {
+      const db = new DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE session_v2 (
+          id TEXT PRIMARY KEY,
+          title TEXT,
+          workspace_directory TEXT,
+          root_directory TEXT,
+          time_created INTEGER,
+          time_updated INTEGER,
+          time_archived INTEGER
+        );
+        CREATE TABLE session_message (
+          id TEXT PRIMARY KEY,
+          session_id TEXT,
+          type TEXT,
+          time_created INTEGER,
+          data TEXT
+        );
+        CREATE TABLE session_part (
+          message_id TEXT,
+          session_id TEXT,
+          ordinal INTEGER,
+          type TEXT,
+          call_id TEXT,
+          time_created INTEGER,
+          time_updated INTEGER,
+          data TEXT
+        );
+      `);
+
+      const now = Date.now();
+      db.prepare(
+        "INSERT INTO session_v2 (id, title, workspace_directory, root_directory, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?)"
+      ).run("ses_parts", "V2 Parts Session", "/tmp/proj", "/tmp/proj", now, now);
+
+      db.prepare(
+        "INSERT INTO session_message (id, session_id, type, time_created, data) VALUES (?, ?, ?, ?, ?)"
+      ).run("msg_user", "ses_parts", "user", now, JSON.stringify({ type: "user", text: "inspect config" }));
+
+      db.prepare(
+        "INSERT INTO session_message (id, session_id, type, time_created, data) VALUES (?, ?, ?, ?, ?)"
+      ).run("msg_asst", "ses_parts", "assistant", now + 1, JSON.stringify({ type: "assistant", content: [] }));
+
+      const insertPart = db.prepare(
+        "INSERT INTO session_part (message_id, session_id, ordinal, type, call_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      );
+      insertPart.run(
+        "msg_asst",
+        "ses_parts",
+        0,
+        "text",
+        null,
+        now + 1,
+        now + 1,
+        JSON.stringify({ type: "text", text: "Found the authentication middleware bottleneck." })
+      );
+      insertPart.run(
+        "msg_asst",
+        "ses_parts",
+        1,
+        "tool",
+        "call_1",
+        now + 2,
+        now + 2,
+        JSON.stringify({
+          type: "tool",
+          id: "call_1",
+          name: "read",
+          state: {
+            status: "completed",
+            input: { path: "/tmp/proj/src/auth.ts" },
+            content: [{ type: "text", text: "export function verifyJwtToken() {}" }],
+          },
+        })
+      );
+      db.close();
+
+      const index = await loadSessionIndex(true, dbPath);
+      assert.equal(index.sessions.length, 1);
+
+      const textHits = searchSessionIndex(index, "middleware bottleneck");
+      assert.equal(textHits.length, 1);
+      assert.equal(textHits[0].bestMatch?.messageId, "msg_asst");
+
+      const toolOutputHits = searchSessionIndex(index, "tool:read verifyJwtToken");
+      assert.equal(toolOutputHits.length, 1);
+
+      const fileHits = searchSessionIndex(index, "file:src/auth.ts");
+      assert.equal(fileHits.length, 1);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });
