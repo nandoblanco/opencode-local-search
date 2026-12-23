@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 (2026-12-22)
+
+- Wait for asynchronous session-tab registration before reopening a hidden panel, cancel stale recovery, and bound retries with a user-facing error.
+
+- Register a missing session tab without requesting focus and reopen the selected panel when Desktop 2.4.6 cannot open the side region through `review.toggle`.
+
+- Worked around Desktop 2.4.6 preview sessions (where host `ctx.layout.open`/`toggle` leaves `#review-panel` hidden) by invoking `review.toggle` when `#review-panel` is `aria-hidden="true"` and closing via `ctx.layout.close` when toggling an already-visible preview panel (`src/gui.tsx`, `dist/gui-experimental.cjs`).
+
+- Legacy GUI compatibility is verified through OpenCode Desktop 2.4.6. Desktop 2.6.0 and later require the `plugin.toml` Psychoscript GUI contract; the server and TUI entrypoints remain separate.
+
 ## 1.3.0 (2026-12-05)
 
 - Replaced the Desktop detail header's two icon-only copy controls with visible `Copy ID` and `Copy link` buttons at every width, retaining tooltips, clipboard feedback, and keyboard access.

@@ -11,6 +11,8 @@ import {
 import {
   For,
   Show,
+  createComputed,
+  createRoot,
   createEffect,
   createMemo,
   createSignal,
@@ -1144,13 +1146,75 @@ export default Plugin.define({
         return
       }
       searchFallbackDialog?.close()
+      const panelKey = `${ctx.id}:search`
       try {
         // Always select the tab so it becomes the focused panel even if another
         // panel (usage, memory, backups) is already open.
-        ctx.layout.open(`${ctx.id}:search`, session)
+        ctx.layout.open(panelKey, session)
+        ensureSidePanelVisible(panelKey, session)
       } catch {
         // Layout not ready; retry on next interaction.
       }
+    }
+
+    const ensureSidePanelVisible = (
+      panelKey: string,
+      session: NonNullable<ReturnType<typeof ctx.sessions.current>>,
+    ) => {
+      if (
+        typeof document === "undefined" ||
+        ctx.layout.narrow?.() ||
+        ctx.layout.side?.opened?.(session) ||
+        ctx.layout.state?.(panelKey, session) !== "active"
+      ) {
+        return
+      }
+      if (document.getElementById("review-panel")?.getAttribute("aria-hidden") === "true") {
+        ctx.commands?.run?.("review.toggle")
+        if (!ctx.layout.side?.opened?.(session) && document.getElementById("review-panel")?.getAttribute("aria-hidden") === "true") {
+          ctx.tabs.open({ server: session.server.id, id: session.id })
+          // Tab registration commits in a Solid transition, not before tabs.open returns.
+          let frames = 60
+          const debug = false
+          let cancelled = false
+          const dispose = createRoot((dispose) => {
+            createComputed(() => {
+              const current = ctx.sessions.current()
+              if (current?.id !== session.id || current.server.id !== session.server.id || ctx.layout.narrow() || ctx.layout.state(panelKey, session) !== "active") cancelled = true
+            })
+            return dispose
+          })
+          const reveal = () => {
+            const current = ctx.sessions.current()
+            if (cancelled || current?.id !== session.id || current.server.id !== session.server.id || ctx.layout.narrow?.() || ctx.layout.state(panelKey, session) !== "active") { dispose(); return }
+            if (ctx.layout.side.opened(session) || document.getElementById("review-panel")?.getAttribute("aria-hidden") !== "true") { dispose(); return }
+            ctx.layout.open(panelKey, session)
+            if (debug) console.log("[panel-recovery]", { remaining: frames, opened: ctx.layout.side.opened(session) })
+            if (ctx.layout.side.opened(session)) { dispose(); return }
+            if (--frames) requestAnimationFrame(reveal)
+            else { dispose(); ctx.toast.show({ title: "Unable to open panel", description: "The session tab did not become ready. Try opening the panel again.", variant: "error" }) }
+          }
+          requestAnimationFrame(reveal)
+        }
+      }
+    }
+
+    const toggleSearchPanel = (
+      panelKey: string,
+      session: NonNullable<ReturnType<typeof ctx.sessions.current>>,
+    ) => {
+      if (
+        typeof document !== "undefined" &&
+        !ctx.layout.narrow?.() &&
+        !ctx.layout.side?.opened?.(session) &&
+        ctx.layout.state?.(panelKey, session) === "active" &&
+        document.getElementById("review-panel")?.getAttribute("aria-hidden") === "false"
+      ) {
+        ctx.layout.close?.(panelKey, session)
+        return
+      }
+      ctx.layout.toggle(panelKey, session)
+      ensureSidePanelVisible(panelKey, session)
     }
 
     ctx.add(
@@ -1188,7 +1252,7 @@ export default Plugin.define({
         run() {
           const session = ctx.sessions.current()
           if (session) {
-            ctx.layout.toggle(`${ctx.id}:search`, session)
+            toggleSearchPanel(`${ctx.id}:search`, session)
           } else {
             openSearchPanel("")
           }
@@ -1342,7 +1406,9 @@ export default Plugin.define({
           run: () => {
             const current = ctx.sessions.current()
             if (current) {
-              ctx.layout.open(`${ctx.id}:search`, current)
+              const panelKey = `${ctx.id}:search`
+              ctx.layout.open(panelKey, current)
+              ensureSidePanelVisible(panelKey, current)
             } else {
               openSearchPanel("")
             }
